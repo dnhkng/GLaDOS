@@ -16,7 +16,8 @@ def tracker(monkeypatch: pytest.MonkeyPatch) -> FaceTracker:
     for cascade in (front, profile):
         cascade.empty.return_value = False
         cascade.detectMultiScale.return_value = ()
-    monkeypatch.setattr(cv2, "CascadeClassifier", Mock(side_effect=[front, profile]))
+    # OpenCV 5 has no CascadeClassifier, so create it rather than replace it.
+    monkeypatch.setattr(cv2, "CascadeClassifier", Mock(side_effect=[front, profile]), raising=False)
     return FaceTracker(backend="haar", interval_s=1)
 
 
@@ -56,6 +57,15 @@ def test_bundled_yunet_loads_and_detects_empty_frame() -> None:
     face = tracker.locate(FRAME, 100)
     assert face["available"] and face["present"] is False
     assert tracker.snapshot()["error"] is None
+
+
+def test_haar_falls_back_to_yunet_when_opencv_has_no_cascades(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(cv2, "CascadeClassifier", raising=False)
+    tracker = FaceTracker(backend="haar")
+    assert tracker.backend == "yunet"
+    face = tracker.locate(FRAME, 100)
+    assert face["available"] and face["present"] is False
+    assert tracker.snapshot()["source"] == "yunet" and tracker.snapshot()["error"] is None
 
 
 def test_largest_face_coordinates_and_throttling(tracker: FaceTracker) -> None:
@@ -122,7 +132,7 @@ def test_failed_or_disabled_detector_is_unknown_not_absent(tracker: FaceTracker)
 
 def test_e4b_presence_requires_consecutive_confirmed_empty_observations(monkeypatch: pytest.MonkeyPatch) -> None:
     cascade = Mock(side_effect=AssertionError("E4B tracking must not load Haar"))
-    monkeypatch.setattr(cv2, "CascadeClassifier", cascade)
+    monkeypatch.setattr(cv2, "CascadeClassifier", cascade, raising=False)
     tracker = FaceTracker(backend="e4b")
     tracker.update(FRAME, 100)
     cascade.assert_not_called()

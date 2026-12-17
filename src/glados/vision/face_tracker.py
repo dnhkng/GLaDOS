@@ -8,6 +8,7 @@ import time
 from typing import Any
 
 import cv2
+from loguru import logger
 import numpy as np
 from numpy.typing import NDArray
 
@@ -22,6 +23,10 @@ class FaceTracker:
         sleep_after_s: float = 5.0,
         backend: str = "yunet",
     ) -> None:
+        if enabled and backend == "haar" and not hasattr(cv2, "CascadeClassifier"):
+            # OpenCV 5 dropped Haar cascades, and it is the only release with Windows ARM64 wheels.
+            logger.warning("OpenCV {} has no Haar cascades; using YuNet face tracking instead", cv2.__version__)
+            backend = "yunet"
         self.enabled = enabled
         self.backend = backend
         self.interval_s = interval_s
