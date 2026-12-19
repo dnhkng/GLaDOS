@@ -301,6 +301,13 @@ class SoundDeviceAudioIO(AudioIO):
         if not isinstance(audio_data, np.ndarray) or audio_data.size == 0:
             raise ValueError("Invalid audio data")
 
+        # The playback callback writes into a 1-D slice of the output buffer, and
+        # resample_audio() only reduces to one channel when it actually resamples.
+        # Without this, (N, 1) audio fails whenever the device already runs at the
+        # TTS rate.
+        if audio_data.ndim > 1:
+            audio_data = audio_data[:, 0]
+
         if sample_rate is None:
             sample_rate = self.SAMPLE_RATE
 
